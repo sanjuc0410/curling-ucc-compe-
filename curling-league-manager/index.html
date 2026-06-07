@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>컬링 리그 & 토너먼트 매니저 | Curling Standings & LSD Manager</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Status Bar & Sync Indicator -->
+        <header class="app-header">
+            <div class="logo-area">
+                <span class="logo-icon">🥌</span>
+                <div>
+                    <h1>Curling Center</h1>
+                    <span class="sub-title">대회 운영 및 실시간 LSD 관리 시스템</span>
+                </div>
+            </div>
+            <div class="sync-status" id="sync-status">
+                <span class="status-dot pulsing"></span>
+                <span class="status-text">로컬 스토리지 실시간 동기화 활성</span>
+                <button id="btn-duplicate" class="btn-mini-action" title="새 창을 열어 동시 입력을 테스트 해보세요!">새 탭 열기 ↗</button>
+            </div>
+        </header>
+
+        <!-- Dynamic Content Section -->
+        <main class="app-main">
+            <!-- SETUP SCREEN -->
+            <section id="setup-screen" class="app-section">
+                <div class="glass-card main-config-card">
+                    <div class="card-header">
+                        <h2>새로운 대회 생성 🏆</h2>
+                        <p>대회 기본 형식 및 참여 팀 목록을 설정합니다.</p>
+                    </div>
+                    
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="tournament-name">대회명</label>
+                            <input type="text" id="tournament-name" placeholder="예: 2026 하계 의컬스회장배 컬링동호인리그" value="2026 하계 의컬스회장배 컬링동호인리그">
+                        </div>
+
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label for="tournament-type">경기 방식</label>
+                                <select id="tournament-type">
+                                    <option value="league">풀 리그전 (Round Robin)</option>
+                                    <option value="tournament">토너먼트 (Knockout)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="round-count">라운드 수</label>
+                                <input type="number" id="round-count" min="1" max="5" value="1">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="playoff-type">본선 진출 및 토너먼트 결정 방식</label>
+                            <select id="playoff-type">
+                                <option value="none">본선 없음 (리그전 결과로 종료)</option>
+                                <option value="top1-final">라운드별 1위팀 단판 결승전</option>
+                                <option value="top12-final">리그 전체 통합 1위 vs 2위 결승전</option>
+                                <option value="top14-semifinals">리그 전체 통합 준결승 (1위vs4위, 2위vs3위) ➔ 결승전</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="team-config-section">
+                        <h3>참가 팀 및 선수 명단 입력</h3>
+                        <p class="section-desc">팀 이름을 입력하고 쉼표(,)로 선수를 구분하여 등록해주세요. (최대 8개 팀)</p>
+                        
+                        <div id="teams-input-list" class="teams-input-list">
+                            <!-- JS will dynamically populate standard inputs, but starting with defaults -->
+                        </div>
+
+                        <div class="team-actions">
+                            <button type="button" id="btn-add-team-row" class="btn btn-secondary">+ 팀 추가</button>
+                        </div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button" id="btn-start-tournament" class="btn btn-primary btn-large">대회 생성 및 시작 🚀</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- DASHBOARD SCREEN (Active Tournament) -->
+            <section id="dashboard-screen" class="app-section hidden">
+                <div class="dashboard-header-panel">
+                    <h2 id="active-tournament-title">대회 대시보드</h2>
+                    <div class="dashboard-controls">
+                        <button id="btn-show-setup" class="btn btn-danger">대회 종료/새로 만들기</button>
+                    </div>
+                </div>
+
+                <!-- Standings & Cross-table Grid -->
+                <div class="grid-layout">
+                    <div class="glass-card league-table-card">
+                        <div class="card-header">
+                            <h3>리그전 대진 및 대진표 현황 📊</h3>
+                            <span class="badge badge-info" id="current-round-badge">1라운드</span>
+                        </div>
+                        <div class="table-container">
+                            <table class="curling-matrix-table" id="curling-matrix">
+                                <!-- Will be rendered via JS -->
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Standing Summary -->
+                    <div class="glass-card ranking-card">
+                        <div class="card-header">
+                            <h3>현재 순위표 (Standings) 🏆</h3>
+                        </div>
+                        <div class="table-container">
+                            <table class="curling-rank-table" id="rank-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 60px;">순위</th>
+                                        <th>팀명</th>
+                                        <th>승</th>
+                                        <th>패</th>
+                                        <th>슛아웃 (승점)</th>
+                                        <th>총 득점</th>
+                                        <th>LSD 평균 (cm)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rank-table-body">
+                                    <!-- Dynamic -->
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="ranking-rule-notice">
+                            💡 순위 결정: 승리 수 ➔ 슛아웃 승점 ➔ LSD 누적 평균값 (낮을수록 우선) 순으로 결정됩니다.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LSD & Shootout Record Details -->
+                <div class="grid-layout mt-4">
+                    <div class="glass-card lsd-card">
+                        <div class="card-header">
+                            <h3>팀별 LSD (Last Stone Draw) 기록 대장 🎯</h3>
+                        </div>
+                        <div class="table-container">
+                            <table class="curling-lsd-table" id="lsd-table">
+                                <thead>
+                                    <tr>
+                                        <th>팀명</th>
+                                        <th>1차 투구</th>
+                                        <th>2차 투구</th>
+                                        <th>3차 투구</th>
+                                        <th>4차 투구</th>
+                                        <th>5차 투구</th>
+                                        <th>6차 투구</th>
+                                        <th class="highlight-col">팀 평균 (cm)</th>
+                                        <th class="highlight-col">LSD 순위</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="lsd-table-body">
+                                    <!-- Dynamic -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Playoff bracket rendering -->
+                    <div class="glass-card playoff-card" id="playoff-bracket-card">
+                        <div class="card-header">
+                            <h3>본선 토너먼트 대진 (Playoffs) 🥈🥇</h3>
+                        </div>
+                        <div class="playoff-bracket-container" id="playoff-bracket">
+                            <!-- Dynamic rendering of Finals/Semifinals brackets -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Match List Log & Input Action -->
+                <div class="glass-card matches-card mt-4">
+                    <div class="card-header">
+                        <h3>전체 경기 일정 및 결과 입력 🥌</h3>
+                    </div>
+                    <div class="matches-list-grid" id="matches-list">
+                        <!-- Dynamic Match Cards -->
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Match Result Entry Modal -->
+        <div class="modal-overlay hidden" id="match-modal">
+            <div class="glass-card modal-content">
+                <div class="modal-header">
+                    <h3>경기 결과 기록 및 편집</h3>
+                    <button class="btn-close" id="btn-close-modal">&times;</button>
+                </div>
+                
+                <div class="modal-body">
+                    <div class="schedule-input-section" style="margin-bottom: 15px; border-bottom: 1px solid var(--panel-border); padding-bottom: 15px;">
+                        <div class="form-group">
+                            <label for="modal-match-datetime">경기 일정 (날짜 및 시간 설정)</label>
+                            <input type="datetime-local" id="modal-match-datetime">
+                        </div>
+                    </div>
+                    <div class="teams-versus-display">
+                        <div class="team-panel team-home">
+                            <span class="team-role">HOME</span>
+                            <h4 id="modal-home-team-name">팀 A</h4>
+                            <div class="roster-info" id="modal-home-roster">선수: -</div>
+                            <div class="spare-area">
+                                <label>
+                                    <input type="checkbox" id="modal-home-has-spare"> 스페어(대체) 선수 투입
+                                </label>
+                                <input type="text" id="modal-home-spare-name" class="input-spare hidden" placeholder="스페어 선수명 입력">
+                            </div>
+                        </div>
+                        <div class="vs-divider">VS</div>
+                        <div class="team-panel team-away">
+                            <span class="team-role">AWAY</span>
+                            <h4 id="modal-away-team-name">팀 B</h4>
+                            <div class="roster-info" id="modal-away-roster">선수: -</div>
+                            <div class="spare-area">
+                                <label>
+                                    <input type="checkbox" id="modal-away-has-spare"> 스페어(대체) 선수 투입
+                                </label>
+                                <input type="text" id="modal-away-spare-name" class="input-spare hidden" placeholder="스페어 선수명 입력">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="score-input-section">
+                        <div class="flex-row-between" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <h4>최종 점수 및 승패 설정</h4>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; color: var(--accent);">
+                                <input type="checkbox" id="modal-match-completed" checked> 경기 완료 (결과 반영)
+                            </label>
+                        </div>
+
+                        <!-- End by End Score Table -->
+                        <div class="end-score-toggle-container" style="margin-bottom: 12px;">
+                            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                                <input type="checkbox" id="modal-use-ends"> 엔드별 세부 점수 입력하기
+                            </label>
+                        </div>
+
+                        <div id="ends-score-grid" class="hidden" style="margin-bottom: 15px; overflow-x: auto; background: rgba(15,23,42,0.3); padding: 10px; border-radius: 8px; border: 1px solid var(--panel-border);">
+                            <table style="width: 100%; min-width: 480px; font-size: 0.8rem;">
+                                <thead>
+                                    <tr>
+                                        <th>팀</th>
+                                        <th>1엔드</th>
+                                        <th>2엔드</th>
+                                        <th>3엔드</th>
+                                        <th>4엔드</th>
+                                        <th>5엔드</th>
+                                        <th>6엔드</th>
+                                        <th>7엔드</th>
+                                        <th>8엔드</th>
+                                        <th style="font-weight: bold; color: var(--accent);">합계</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td id="modal-home-ends-label" style="font-weight: 600;">HOME</td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="0" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="1" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="2" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="3" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="4" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="5" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="6" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input home-end" data-end="7" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td id="home-ends-sum" style="font-weight: bold; color: var(--accent);">0</td>
+                                    </tr>
+                                    <tr>
+                                        <td id="modal-away-ends-label" style="font-weight: 600;">AWAY</td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="0" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="1" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="2" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="3" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="4" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="5" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="6" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td><input type="number" class="end-score-input away-end" data-end="7" min="0" max="8" style="width: 40px; padding: 4px; text-align: center;"></td>
+                                        <td id="away-ends-sum" style="font-weight: bold; color: var(--accent);">0</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="score-inputs">
+                            <div class="score-input-group">
+                                <label for="modal-home-score">HOME 최종 점수</label>
+                                <input type="number" id="modal-home-score" min="0" value="0">
+                            </div>
+                            <div class="score-input-group">
+                                <label for="modal-away-score">AWAY 최종 점수</label>
+                                <input type="number" id="modal-away-score" min="0" value="0">
+                            </div>
+                        </div>
+                        
+                        <div class="shootout-section" id="shootout-section">
+                            <div class="shootout-alert">
+                                ⚠️ 동점인 경우 라스트스톤 슛아웃 챌린지 결과를 입력하여 승패를 판가름합니다.
+                            </div>
+                            <div class="score-inputs">
+                                <div class="score-input-group">
+                                    <label for="modal-home-shootout">HOME 슛아웃 점수</label>
+                                    <input type="number" id="modal-home-shootout" min="0" value="0">
+                                </div>
+                                <div class="score-input-group">
+                                    <label for="modal-away-shootout">AWAY 슛아웃 점수</label>
+                                    <input type="number" id="modal-away-shootout" min="0" value="0">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lsd-input-section">
+                        <h4>이번 경기 팀별 LSD 측정 기록 (cm)</h4>
+                        <p class="section-desc">경기 전 딜리버리한 라스트 스톤의 중심부 거리를 기록합니다. (최대 185.4cm, 버튼을 눌러 던진 선수를 매칭하세요)</p>
+                        
+                        <div class="lsd-flex-container">
+                            <div class="lsd-team-inputs">
+                                <h5>HOME LSD</h5>
+                                <div class="form-row">
+                                    <select id="modal-home-lsd-thrower" class="select-thrower">
+                                        <option value="">투구자 선택</option>
+                                    </select>
+                                    <input type="number" id="modal-home-lsd-value" min="0" max="185.4" step="0.1" placeholder="거리 (cm)">
+                                </div>
+                            </div>
+                            <div class="lsd-team-inputs">
+                                <h5>AWAY LSD</h5>
+                                <div class="form-row">
+                                    <select id="modal-away-lsd-thrower" class="select-thrower">
+                                        <option value="">투구자 선택</option>
+                                    </select>
+                                    <input type="number" id="modal-away-lsd-value" min="0" max="185.4" step="0.1" placeholder="거리 (cm)">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="btn-cancel-modal">취소</button>
+                    <button type="button" class="btn btn-primary" id="btn-save-match">저장 및 순위 반영 💾</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>
